@@ -1,6 +1,9 @@
+name: painel-todos
+
 services:
   painel:
     build: .
+    image: painel-todos:latest
     container_name: painel-relatorios-todos
     restart: unless-stopped
     env_file:
