@@ -1,36 +1,36 @@
 services:
   painel:
     build: .
-    container_name: painel-relatorios
+    container_name: painel-relatorios-todos
     restart: unless-stopped
     env_file:
       - .env
     # Sem mapeamento público de portas: o painel só responde via Traefik.
     # Para acessar localmente na VPS (debug), use: docker exec ou curl pela
-    # rede painel_default.
+    # rede painel-todos_default.
     expose:
       - "3000"
     networks:
       - default
     labels:
       traefik.enable: "true"
-      traefik.docker.network: painel_default
+      traefik.docker.network: painel-todos_default
       # Router HTTPS (principal) — gera cert Let's Encrypt automaticamente.
-      traefik.http.routers.painelgold.entrypoints: websecure
-      traefik.http.routers.painelgold.rule: Host(`painel.gold.chatmasterveloz.com`)
-      traefik.http.routers.painelgold.tls: "true"
-      traefik.http.routers.painelgold.tls.certresolver: leresolver
-      traefik.http.services.painelgold.loadbalancer.server.port: "3000"
+      traefik.http.routers.paineltodos.entrypoints: websecure
+      traefik.http.routers.paineltodos.rule: Host(`painel.todos.chatmasterveloz.com`)
+      traefik.http.routers.paineltodos.tls: "true"
+      traefik.http.routers.paineltodos.tls.certresolver: leresolver
+      traefik.http.services.paineltodos.loadbalancer.server.port: "3000"
       # Router HTTP — redireciona para HTTPS. Necessário porque o catch-all
       # global do Traefik (http-catchall) está com regra inválida após o
       # upgrade para v3 (hostregexp → HostRegexp).
       # Middleware declarado localmente: o redirect-to-https nas labels do
       # container Traefik não é visível para outros containers via @docker.
-      traefik.http.middlewares.painelgold-https.redirectscheme.scheme: https
-      traefik.http.middlewares.painelgold-https.redirectscheme.permanent: "true"
-      traefik.http.routers.painelgold-http.entrypoints: web
-      traefik.http.routers.painelgold-http.rule: Host(`painel.gold.chatmasterveloz.com`)
-      traefik.http.routers.painelgold-http.middlewares: painelgold-https@docker
+      traefik.http.middlewares.paineltodos-https.redirectscheme.scheme: https
+      traefik.http.middlewares.paineltodos-https.redirectscheme.permanent: "true"
+      traefik.http.routers.paineltodos-http.entrypoints: web
+      traefik.http.routers.paineltodos-http.rule: Host(`painel.todos.chatmasterveloz.com`)
+      traefik.http.routers.paineltodos-http.middlewares: paineltodos-https@docker
     healthcheck:
       # 127.0.0.1 em vez de localhost: no Alpine, localhost resolve para ::1
       # (IPv6), mas o Next standalone só ouve em 0.0.0.0 (IPv4).
@@ -42,4 +42,4 @@ services:
 
 networks:
   default:
-    name: painel_default
+    name: painel-todos_default
