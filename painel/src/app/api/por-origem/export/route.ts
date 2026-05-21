@@ -27,7 +27,6 @@ export async function GET(req: Request) {
       "Telefone": r.number ?? "",
       "Data cadastro": fmtDateTime(r.createdAt),
       "Tags CRM": r.tags_crm.join(", "),
-      "Médico(s)": r.medicos.join(", "),
     }));
 
     // Node Buffer compartilha ArrayBufferLike (possivelmente SharedArrayBuffer)
@@ -56,7 +55,6 @@ export async function GET(req: Request) {
       { wch: 32 },
       { wch: 16 },
       { wch: 20 },
-      { wch: 40 },
       { wch: 50 },
     ];
     const wb = XLSX.utils.book_new();

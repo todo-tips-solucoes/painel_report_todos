@@ -23,17 +23,15 @@ type Props = {
   onPageChange: (page: number) => void;
 };
 
-// Em colunas densas (médicos/tags), limitar visualmente para não estourar a
-// linha. Tags adicionais ficam acessíveis via tooltip nativo no marcador "+N".
+// Em colunas densas (tags), limitar visualmente para não estourar a linha.
+// Tags adicionais ficam acessíveis via tooltip nativo no marcador "+N".
 const MAX_VISIBLE_TAGS = 4;
 
 function TagList({
   items,
-  variant,
   emptyLabel = "—",
 }: {
   items: string[];
-  variant: "success" | "subtle";
   emptyLabel?: string;
 }) {
   if (items.length === 0) {
@@ -46,7 +44,7 @@ function TagList({
       {visible.map((it) => (
         <Badge
           key={it}
-          variant={variant}
+          variant="subtle"
           className="max-w-[18ch] truncate"
           title={it}
         >
@@ -91,25 +89,10 @@ const columns: ColumnDef<PorOrigemRow>[] = [
     ),
   },
   {
-    accessorKey: "medicos",
-    header: "Médico(s)",
-    cell: ({ row }) => (
-      <TagList
-        items={row.original.medicos}
-        variant="success"
-        emptyLabel="sem médico"
-      />
-    ),
-  },
-  {
     accessorKey: "tags_crm",
     header: "Tags CRM",
     cell: ({ row }) => (
-      <TagList
-        items={row.original.tags_crm}
-        variant="subtle"
-        emptyLabel="sem tag"
-      />
+      <TagList items={row.original.tags_crm} emptyLabel="sem tag" />
     ),
   },
 ];
@@ -146,7 +129,7 @@ export function PorOrigemTable({ rows, total, page, pageSize, isLoading, onPageC
           ) : rows.length === 0 ? (
             <Tr>
               <Td colSpan={columns.length} className="text-center py-10 text-muted-foreground">
-                Nenhum contato encontrado com esses filtros.
+                Nenhum contato encontrado nesse período.
               </Td>
             </Tr>
           ) : (
@@ -175,4 +158,3 @@ export function PorOrigemTable({ rows, total, page, pageSize, isLoading, onPageC
     </div>
   );
 }
-

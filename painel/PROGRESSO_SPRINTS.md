@@ -3,7 +3,7 @@
 Documento de referência sobre o que foi construído, decisões tomadas e
 estado atual do projeto.
 
-**Última atualização:** 2026-05-18
+**Última atualização:** 2026-05-20
 
 ---
 
@@ -11,7 +11,6 @@ estado atual do projeto.
 
 - **Banco**: PostgREST em `https://postrestchat.todo-tips.com` (HS256 JWT, role configurado em `.env`).
 - **Escopo da Sprint 1**: relatório "Por Origem" da empresa **CLIENTE_X LTDA (companyId=20)**, que tem operação **100% IA** (não há atribuição de `userId` em Tickets).
-- **API externa de médicos**: `https://reportapi.todo-tips.com/api/lista_medicos` — retorna 67 médicos com `tagId` (ponte com `Tags.id` no chat DB) + `nome` autoritativo.
 - **Iframe params** recebidos via querystring: `companyId`, `backendURL`, `user_LoggedName`, `user_LoggedLevel` (admin/super/user).
 
 ---
@@ -31,38 +30,29 @@ estado atual do projeto.
 
 ### Relatório "Por Origem"
 
-Replica fielmente a regra da SQL original do usuário:
-- `medicos` = tags cujo `id ∈ medic_set` (qualquer `tagType`) → **nome do endpoint**
-- `tags_crm` = tags com `tagType='CRM'` e que NÃO estão no medic_set → nome do banco
+Lista de contatos do período com suas tags CRM:
+- `tags_crm` = tags com `tagType='CRM'` (filtradas direto no embed do PostgREST)
 
 Funcionalidades:
-- Filtros: período, médico (dedup por tagId), UF, tipo, recorte (todos / com-médico / sem-médico / com-CRM)
-- Cards KPI: total, com médico, com CRM, sem classificação
-- Top 10 médicos por volume + Top 10 tags CRM
+- Filtro de período
+- Cards KPI: total, com CRM, sem classificação
+- Top 10 tags CRM por volume
 - Tabela paginada (50/página) com badges visuais
 - Export Excel (xlsx) e CSV (com BOM pt-BR)
-- Botão "refresh médicos" — invalida cache da lista de médicos
-
-### Decisões importantes da Sprint 1
-
-1. **Médicos com mesmo `tagId`**: a API retorna 67 médicos mas só 65 `tagId` únicos (Dra. Adriana Lemos atende BH+Betim com mesmo tagId 220; Dra. Analia Vieira em FOZ+Paraguai com tagId 222). Solução: `displayByTagId` combina os nomes com `" / "` ("Dra. Adriana Lemos - Belo Horizonte / Dra. Adriana Lemos - Betim").
-2. **Filtro de médico em 2 etapas**: filtros embedados do PostgREST (`Tickets.TicketTags.tagId=eq.X`) só esvaziam o array embedado mas NÃO filtram o pai. Solução: primeira chamada descobre `contactIds` que têm a tag (`/Tickets?TicketTags!inner(tagId)&TicketTags.tagId=eq.X`), segunda chamada busca os contatos completos via `id=in.(...)`. Assim preserva todas as outras tags do contato.
 
 ### Otimizações de performance aplicadas
 
 | Cenário | Antes | Depois |
 |---|---|---|
-| Filtro médico, 16 meses, cold | ~75 s | **4,2 s** (18× mais rápido) |
-| Filtro médico, 16 meses, warm cache | — | **13 ms** |
-| Sem filtro, 16 meses (29k contatos), cold | — | **28 s** |
-| Sem filtro, 16 meses, warm | — | **21 ms** |
+| 16 meses (29k contatos), cold | ~28 s | (em medição) |
+| 16 meses, warm | — | ~20 ms |
 
 Como:
 - **Paralelismo no PostgREST** (`pgrstGetAllPaginated`) — 1ª chamada descobre total, demais páginas em paralelo (concurrency=6).
-- **Select enxuto** — removeu `Tickets.id` não usado.
+- **Select enxuto** + filtro `tagType=eq.CRM` direto no embed (corta payload sem fazer pós-processamento).
 - **Cache de resposta no BFF** (TTL 5 min, chave = combinação de filtros).
 - **Accept-Encoding gzip/br** explícito nos headers.
-- **Logs de timing** no servidor: `ids=Xms fetch=Yms map=Zms total=Tms` por requisição.
+- **Logs de timing** no servidor: `fetch=Yms map=Zms total=Tms` por requisição.
 
 ### Achados operacionais (companyId=20, CLIENTE_X)
 
@@ -78,7 +68,7 @@ Como:
 ## Estrutura do projeto
 
 ```
-/var/lib/report_chat/painel/
+/var/lib/report_chat_todos/painel/
 ├── .env, .env.example, .gitignore, .dockerignore
 ├── Dockerfile, docker-compose.yml
 ├── next.config.ts, tailwind.config.ts, tsconfig.json, postcss.config.mjs
@@ -97,8 +87,6 @@ Como:
     │   ├── pipeline/page.tsx    # placeholder
     │   └── api/
     │       ├── health/route.ts
-    │       ├── medicos/route.ts
-    │       ├── medicos/refresh/route.ts
     │       ├── por-origem/route.ts
     │       └── por-origem/export/route.ts
     ├── lib/
@@ -106,13 +94,11 @@ Como:
     │   ├── jwt.ts               # assinatura HS256 do PGRST_JWT_SECRET
     │   ├── pgrst.ts             # cliente PostgREST (paginação paralela)
     │   ├── cache.ts             # TTL store em memória
-    │   ├── medicos.ts           # fetch + index tagId→medico
     │   ├── iframe-params.ts     # parse Zod dos 4 params
     │   ├── por-origem.ts        # núcleo do relatório
     │   ├── format.ts            # fmtDateTime, fmtNumber, fmtPhone, fmtPercent
     │   └── utils.ts             # cn helper
     ├── schemas/
-    │   ├── medicos.ts
     │   └── por-origem.ts
     └── components/
         ├── app-shell.tsx
@@ -136,8 +122,6 @@ Como:
 PGRST_BASE_URL=https://postrestchat.todo-tips.com
 PGRST_JWT_SECRET=<secret>
 PGRST_ROLE=<role>
-MEDICOS_API_URL=https://reportapi.todo-tips.com/api/lista_medicos
-MEDICOS_CACHE_TTL_HOURS=24
 ALLOWED_IFRAME_ORIGINS=https://app.chatmasterveloz.com,https://app2.chatmasterveloz.com
 BASIC_AUTH_USER=paulo
 BASIC_AUTH_PASS=<gerado aleatório>
@@ -145,14 +129,12 @@ NODE_ENV=development
 PORT=3000
 ```
 
-Secrets do PostgREST estão em `/var/lib/report_chat/.pgrst.env`.
-
 ---
 
 ## Como rodar
 
 ```bash
-cd /var/lib/report_chat/painel
+cd /var/lib/report_chat_todos/painel
 npm install     # se ainda não instalou
 npm run dev     # dev em http://localhost:3000
 
@@ -203,4 +185,4 @@ URL atual ativa (efêmera, muda em cada execução):
 - ROI por campanha — `fromAds`/`Oportunidades.fonte` estão zerados; sem dado, fora do escopo enquanto isso.
 - NPS — `TicketTraking.nps` zerado, fora do escopo até a coleta ser ativada.
 - Multi-tenant SaaS (visão consolidada de todas as empresas) — depende de demanda.
-- Função RPC no Postgres para acelerar o cenário "sem filtro, janela ampla" (hoje ~28s).
+- Função RPC no Postgres para acelerar o cenário "janela ampla" (hoje ~28s).

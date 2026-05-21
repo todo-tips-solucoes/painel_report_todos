@@ -47,15 +47,9 @@ Acesse: `http://localhost:3000/por-origem?companyId=20&user_LoggedLevel=admin`
 docker compose up -d --build
 ```
 
-## Atualizar cache de médicos (24h por padrão)
-
-```bash
-curl -X POST http://localhost:3000/api/medicos/refresh
-```
-
 ## Estrutura
 
 - `src/app/api/*` — BFF (assina JWT do PostgREST server-side)
 - `src/app/(routes)/*` — páginas
-- `src/lib/*` — helpers (jwt, pgrst, cache, médicos)
+- `src/lib/*` — helpers (jwt, pgrst, cache, format)
 - `src/components/*` — UI

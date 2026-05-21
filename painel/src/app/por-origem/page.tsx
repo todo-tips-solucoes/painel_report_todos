@@ -33,7 +33,7 @@ export default function PorOrigemPage() {
   const queryClient = useQueryClient();
   const [filters, setFilters] = React.useState<Filters>(() => {
     const { from, to } = defaultRange();
-    return { from, to, bucket: "all" };
+    return { from, to };
   });
   const { data: company } = useCompany(companyId);
   const label = companyLabel(company, companyId);
@@ -42,16 +42,12 @@ export default function PorOrigemPage() {
 
   React.useEffect(() => {
     setPage(1);
-  }, [filters.from, filters.to, filters.medicoTagId, filters.uf, filters.tipo, filters.bucket]);
+  }, [filters.from, filters.to]);
 
   const qs = buildQs({
     companyId,
     from: filters.from,
     to: filters.to,
-    medicoTagId: filters.medicoTagId,
-    uf: filters.uf,
-    tipo: filters.tipo,
-    bucket: filters.bucket,
     page,
     pageSize,
   });
@@ -83,10 +79,6 @@ export default function PorOrigemPage() {
       companyId,
       from: filters.from,
       to: filters.to,
-      medicoTagId: filters.medicoTagId,
-      uf: filters.uf,
-      tipo: filters.tipo,
-      bucket: filters.bucket,
       format,
     });
     window.open(`/api/por-origem/export?${exportQs}`, "_blank");
@@ -114,8 +106,8 @@ export default function PorOrigemPage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {companyId
-              ? `${label} · contatos do período, classificados por médico e tag CRM`
-              : "Contatos do período, classificados por médico e tag CRM"}
+              ? `${label} · contatos do período, classificados por tag CRM`
+              : "Contatos do período, classificados por tag CRM"}
           </p>
         </div>
         <FreshnessIndicator
@@ -165,40 +157,25 @@ function Glossary() {
           </dd>
         </div>
         <div>
-          <dt className="font-medium text-foreground">Tag de médico</dt>
-          <dd>
-            Tag no CRM que vincula o contato a um profissional específico. A lista
-            de médicos vem de uma API externa e é atualizada via botão Médicos
-            acima.
-          </dd>
-        </div>
-        <div>
           <dt className="font-medium text-foreground">Tag CRM</dt>
           <dd>
-            Qualquer outra tag aplicada ao contato no CRM, geralmente identificando
+            Tag aplicada ao contato no CRM (tagType=CRM), geralmente identificando
             origem da campanha (Instagram, indicação, ads) ou estado da jornada.
+            Tags de outros tipos são ignoradas no relatório.
           </dd>
         </div>
         <div>
           <dt className="font-medium text-foreground">Sem classificação</dt>
           <dd>
-            Contato sem tag de médico e sem tag CRM. É invisível para análises por
-            origem, então virar essa marcação útil é uma ação direta para o time
-            operacional.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium text-foreground">Filtrar por</dt>
-          <dd>
-            Recorte aplicado: todos, só com médico vinculado, só sem médico, ou só
-            os que têm tag CRM. Mudar o recorte ajusta o resumo e a tabela.
+            Contato sem nenhuma tag CRM. Fica invisível para análises por origem,
+            então classificar é uma ação direta para o time operacional.
           </dd>
         </div>
         <div>
           <dt className="font-medium text-foreground">Exportar</dt>
           <dd>
-            CSV (`;` como separador, BOM para Excel pt-BR) ou XLSX. Mantém os
-            filtros atuais e ignora paginação: exporta o recorte inteiro.
+            CSV (`;` como separador, BOM para Excel pt-BR) ou XLSX. Mantém o
+            período atual e ignora paginação: exporta o recorte inteiro.
           </dd>
         </div>
       </dl>

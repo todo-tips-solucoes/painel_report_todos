@@ -5,10 +5,8 @@ import { fmtNumber, fmtPercent } from "@/lib/format";
 
 type Summary = {
   totalContatos: number;
-  comMedico: number;
   comCRM: number;
   semClassificacao: number;
-  topMedicos: { nome: string; total: number }[];
   topCRM: { nome: string; total: number }[];
 };
 
@@ -97,7 +95,7 @@ export function SummaryCards({ summary }: { summary: Summary }) {
 
   return (
     <div className="grid gap-4">
-      {/* Linha 1 — hero + 3 KPIs de apoio em 12-col */}
+      {/* Linha 1 — hero + KPIs de apoio em 12-col */}
       <div className="grid gap-4 md:grid-cols-12">
         <div className="md:col-span-6">
           {hero.kind === "unclassified" ? (
@@ -106,9 +104,9 @@ export function SummaryCards({ summary }: { summary: Summary }) {
               label="Sem classificação (atenção)"
               value={hero.value}
               tone="warning"
-              caption={`${fmtPercent(hero.ratio, 1)} do recorte sem médico vinculado e sem tag CRM. Distribuir esses contatos é a próxima ação.`}
+              caption={`${fmtPercent(hero.ratio, 1)} do recorte sem tag CRM. Classificar esses contatos é a próxima ação.`}
               hint={`Total no período: ${fmtNumber(summary.totalContatos)} contatos.`}
-              help="Contatos que não foram vinculados a nenhum médico (via tag de médico no CRM) e também não têm nenhuma tag CRM aplicada. São contatos cadastrados, mas ainda invisíveis para qualquer análise de origem."
+              help="Contatos cadastrados no período que não receberam nenhuma tag CRM. Ficam invisíveis para qualquer análise de origem."
             />
           ) : (
             <KpiCard
@@ -118,32 +116,24 @@ export function SummaryCards({ summary }: { summary: Summary }) {
               tone="primary"
               caption={
                 summary.totalContatos === 0
-                  ? "Nenhum contato no recorte. Ajuste as datas ou o filtro."
-                  : `Distribuição classificada por médico e tag CRM no resumo abaixo.`
+                  ? "Nenhum contato no recorte. Ajuste as datas."
+                  : `Distribuição por tag CRM no resumo abaixo.`
               }
-              hint={`${fmtNumber(summary.comMedico)} com médico · ${fmtNumber(summary.comCRM)} com tag CRM`}
-              help="Total de contatos cadastrados no CRM dentro do período e dos filtros aplicados. Um contato pode estar em mais de uma categoria (com médico E com tag CRM)."
+              hint={`${fmtNumber(summary.comCRM)} com tag CRM`}
+              help="Total de contatos cadastrados no CRM dentro do período."
             />
           )}
         </div>
-        <div className="md:col-span-2">
-          <KpiCard
-            label="Com médico vinculado"
-            value={summary.comMedico}
-            percentOf={summary.totalContatos}
-            tone="success"
-            help="Contatos que têm pelo menos uma tag de médico cadastrada. Permite atribuir conversões ao profissional certo."
-          />
-        </div>
-        <div className="md:col-span-2">
+        <div className="md:col-span-3">
           <KpiCard
             label="Com tag CRM"
             value={summary.comCRM}
             percentOf={summary.totalContatos}
-            help="Contatos que têm alguma tag aplicada no CRM (origem da campanha, status, qualificação). Independe de ter ou não médico vinculado."
+            tone="success"
+            help="Contatos com pelo menos uma tag CRM aplicada (origem da campanha, status, qualificação)."
           />
         </div>
-        <div className="md:col-span-2">
+        <div className="md:col-span-3">
           {hero.kind === "unclassified" ? (
             <KpiCard
               label="Total no período"
@@ -157,23 +147,17 @@ export function SummaryCards({ summary }: { summary: Summary }) {
               value={summary.semClassificacao}
               percentOf={summary.totalContatos}
               tone={summary.semClassificacao > 0 ? "warning" : "success"}
-              help="Contatos sem médico vinculado e sem tag CRM. Não aparecem em nenhuma análise de origem até serem classificados."
+              help="Contatos sem nenhuma tag CRM. Não aparecem em análises de origem até serem classificados."
             />
           )}
         </div>
       </div>
 
-      {/* Linha 2 — Top 10 lado a lado com barra inline */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <TopList
-          title="Top 10 médicos com mais contatos"
-          help="Médicos com mais contatos no recorte. A barra mostra a proporção em relação ao primeiro."
-          items={summary.topMedicos}
-          emptyLabel="Nenhum médico classificado no recorte."
-        />
+      {/* Linha 2 — Top 10 tags CRM */}
+      <div className="grid gap-4">
         <TopList
           title="Top 10 tags CRM com mais contatos"
-          help="Tags do CRM com mais contatos no recorte."
+          help="Tags CRM com mais contatos no recorte. A barra mostra a proporção em relação à primeira."
           items={summary.topCRM}
           emptyLabel="Nenhuma tag CRM no recorte."
         />

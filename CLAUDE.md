@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository layout
 
-The repo root is `/var/lib/report_chat/`. The actual Next.js app lives in `painel/`. Most work happens under `painel/`.
+The repo root is `/var/lib/report_chat_todos/`. A app Next.js fica em `painel/`. Quase todo trabalho acontece sob `painel/`.
 
 - `painel/` — Next.js 15 app (App Router, standalone build target)
 - `PRODUCT.md`, `DESIGN.md` — design system context (loaded by the `impeccable` skill)
@@ -28,7 +28,7 @@ There is no test framework configured. `typecheck` is the safety net — keep it
 
 ## High-level architecture
 
-**Painel de Relatórios** is an iframe-embeddable BFF dashboard that reads from a PostgREST endpoint (chat/CRM Postgres) and an external médicos API. The whole product is multi-tenant via query string.
+**Painel de Relatórios** is an iframe-embeddable BFF dashboard that reads from a PostgREST endpoint (chat/CRM Postgres). The whole product is multi-tenant via query string.
 
 ### BFF pattern (critical to grok)
 
@@ -52,7 +52,7 @@ CSP `frame-ancestors` in `next.config.ts` restricts which origins can embed. Con
 
 ### Two-layer cache
 
-1. **Server-side TTL cache** (`src/lib/cache.ts`): in-memory store keyed by filter combination. Used for médicos index (24h TTL) and for slow PostgREST aggregations (TTL configurable per call). Cleared on process restart.
+1. **Server-side TTL cache** (`src/lib/cache.ts`): in-memory store keyed by filter combination. Used for slow PostgREST aggregations (TTL configurable per call). Cleared on process restart.
 2. **Tanstack Query** in the browser: `staleTime: STALE_THRESHOLD_MS` (5 min, exported from `components/freshness-indicator.tsx`). Pages use `useFreshnessClock()` to surface "atualizado às HH:mm" + a refresh button that calls `invalidateQueries`.
 
 ### PostgREST patterns
@@ -83,9 +83,7 @@ Routes and what each consumes:
 | `/conexoes` | `/api/kpis/conexoes` | `src/lib/conexoes.ts` | `src/schemas/conexoes.ts` |
 | `/pipeline` | `/api/kpis/pipeline` | `src/lib/pipeline.ts` | `src/schemas/pipeline.ts` |
 
-Médicos (external API, not PostgREST): `src/lib/medicos.ts` fetches `MEDICOS_API_URL`, indexes by `tagId`, caches 24h. `/api/medicos` returns the cached index; `/api/medicos/refresh` (POST) invalidates and rebuilds. The "Médicos" refresh button in `/por-origem` filters calls this.
-
-**Cron diário (VPS)**: `crontab -e` na VPS tem entrada `0 7 * * *` (4h BRT = 7h UTC) que faz `POST /api/medicos/refresh` e loga em `/var/log/painel-medicos-refresh.log`. Garante que a lista esteja fresca todo dia sem depender de clique manual. Para inspecionar: `tail -5 /var/log/painel-medicos-refresh.log` mostra os últimos refreshes com timestamp + resposta JSON.
+`/por-origem` filtra `tagType=eq.CRM` no embed do PostgREST (`Tickets.TicketTags.Tags.tagType=eq.CRM`), trazendo apenas tags CRM nos contatos do período. Tags de outros tipos são ignoradas pelo relatório.
 
 ## Shared components (use these — don't reinvent)
 
@@ -117,10 +115,8 @@ Required (validated by `src/lib/env.ts`):
 
 ```
 PGRST_BASE_URL          # PostgREST root
-PGRST_JWT_SECRET        # HS256 secret (sourced from /var/lib/report_chat/.pgrst.env)
+PGRST_JWT_SECRET        # HS256 secret (compartilhado com o backend chat; ver `painel/.env`)
 PGRST_ROLE              # role claim baked into the signed JWT
-MEDICOS_API_URL         # external API for médicos list
-MEDICOS_CACHE_TTL_HOURS # default 24
 ALLOWED_IFRAME_ORIGINS  # comma-separated; controls CSP frame-ancestors
 BASIC_AUTH_USER, BASIC_AUTH_PASS  # Basic Auth middleware (omit for local-only)
 PORT                    # default 3000
@@ -132,7 +128,9 @@ Local dev: `cp .env.example .env && chmod 600 .env`. The repo holds a working `.
 
 - **Server already runs**: `next dev` is persistent on port 3000 (PID is in `ps`). Don't start a second one. Hot reload picks up edits automatically.
 - **Tunnel for external testing**: `bin/cloudflared` lives in `painel/bin/`. Quick tunnels (`trycloudflare.com`) work but the URL changes each session. HMR via tunnel sometimes drops the WebSocket — that doesn't block manual reload, just hot-reload.
-- **PostgREST credentials**: real values live in `/var/lib/report_chat/.pgrst.env` (outside the painel directory). The painel `.env` references them via env var inheritance in `docker-compose.yml`.
+- **PostgREST credentials**: valores reais vivem em `painel/.env` (modo 600, gitignored). `.env.example` é o template. `docker-compose.yml` carrega via `env_file: - .env`.
+- **Nome de projeto Docker isolado**: `docker-compose.yml` usa `name: painel-todos`, imagem `painel-todos:latest` e network `painel-todos_default` — evita colisão com outros containers/imagens na mesma VPS.
+- **Roteamento Traefik**: publicado em `https://painel.todos.chatmasterveloz.com` via labels Traefik no `docker-compose.yml`. Router HTTP→HTTPS é declarado **localmente** no compose (não depende do `http-catchall` global do Traefik, que está com regra v3 inválida). Healthcheck usa `127.0.0.1` (não `localhost`) — Alpine resolve `localhost` para `::1` mas Next standalone só escuta IPv4.
 - **`api/por-origem/export/route.ts`**: returns binary (XLSX or CSV) via `Response`. Buffer→ArrayBuffer copy via `toArrayBuffer()` helper is intentional (avoids Node `Buffer<ArrayBufferLike>` vs DOM `BodyInit` TS conflict).
 - **Tags CRM in `/por-origem` data-table**: use `<Badge variant="subtle">`, not `primary`. Pages can render 200+ tags per viewport — Telemetry Blue overdose was the dominant pre-redesign anti-pattern. There's an explicit `TagList` cap (`MAX_VISIBLE_TAGS = 4`) with `+N` overflow.
 
