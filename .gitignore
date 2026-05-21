@@ -40,6 +40,11 @@ Thumbs.db
 .agents/
 .claude/skills/
 
+# Agent / workflow scratch (local-only)
+.agent/
+.github/
+_bmad/
+
 # Impeccable internals
 # Intencionalmente versionados: .impeccable/design.json e .impeccable/critique/
 .impeccable/cache/
