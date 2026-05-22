@@ -15,6 +15,8 @@ import {
   ReportErrorState,
   parseFetchError,
 } from "@/components/report-error-state";
+import { Button } from "@/components/ui/button";
+import { DatabaseZap } from "lucide-react";
 import { useCompany, companyLabel } from "@/components/use-company";
 import { defaultRange } from "@/lib/date-presets";
 import type { PorOrigemResponse } from "@/schemas/por-origem";
@@ -74,6 +76,20 @@ export default function PorOrigemPage() {
     void queryClient.invalidateQueries({ queryKey: ["por-origem"] });
   }, [queryClient]);
 
+  const [isClearingCache, setIsClearingCache] = React.useState(false);
+  const handleClearCache = React.useCallback(async () => {
+    if (!companyId) return;
+    setIsClearingCache(true);
+    try {
+      await fetch(`/api/por-origem/invalidate?companyId=${companyId}`, {
+        method: "POST",
+      });
+      await queryClient.invalidateQueries({ queryKey: ["por-origem"] });
+    } finally {
+      setIsClearingCache(false);
+    }
+  }, [companyId, queryClient]);
+
   const exportTo = (format: "xlsx" | "csv") => {
     const exportQs = buildQs({
       companyId,
@@ -110,12 +126,26 @@ export default function PorOrigemPage() {
               : "Contatos do período, classificados por tag CRM"}
           </p>
         </div>
-        <FreshnessIndicator
-          updatedAt={dataUpdatedAt || null}
-          isFetching={isFetching}
-          isStale={isStale || (isError && !!data)}
-          onRefresh={handleRefresh}
-        />
+        <div className="flex items-center gap-2">
+          <FreshnessIndicator
+            updatedAt={dataUpdatedAt || null}
+            isFetching={isFetching}
+            isStale={isStale || (isError && !!data)}
+            onRefresh={handleRefresh}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1.5 text-xs text-muted-foreground"
+            onClick={handleClearCache}
+            disabled={isClearingCache || isFetching || !companyId}
+            title="Limpa o cache do servidor (5 min) e força nova leitura no PostgREST"
+          >
+            <DatabaseZap className="h-3.5 w-3.5" aria-hidden />
+            {isClearingCache ? "Limpando…" : "Limpar cache"}
+          </Button>
+        </div>
       </header>
 
       <PorOrigemFilters

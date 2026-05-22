@@ -20,6 +20,17 @@ export function cacheInvalidate(key: string): void {
   store.delete(key);
 }
 
+export function cacheInvalidatePrefix(prefix: string): number {
+  let n = 0;
+  for (const k of store.keys()) {
+    if (k.startsWith(prefix)) {
+      store.delete(k);
+      n++;
+    }
+  }
+  return n;
+}
+
 export function cacheKeys(): string[] {
   return [...store.keys()];
 }
