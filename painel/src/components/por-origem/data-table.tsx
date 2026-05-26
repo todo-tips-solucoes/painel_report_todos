@@ -10,6 +10,7 @@ import {
 import { Table, TBody, THead, Th, Tr, Td } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Pagination } from "@/components/pagination";
+import { TableSkeleton } from "@/components/ui/table-skeleton";
 import { cn } from "@/lib/utils";
 import { fmtDateTime, fmtPhone, fmtNumber } from "@/lib/format";
 import type { PorOrigemRow } from "@/schemas/por-origem";
@@ -98,6 +99,10 @@ const columns: ColumnDef<PorOrigemRow>[] = [
 ];
 
 export function PorOrigemTable({ rows, total, page, pageSize, isLoading, onPageChange }: Props) {
+  if (isLoading && rows.length === 0) {
+    return <TableSkeleton cols={columns.length} rows={10} />;
+  }
+
   const table = useReactTable({
     data: rows,
     columns,

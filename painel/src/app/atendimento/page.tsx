@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { Bot, Users, AlertTriangle, ArrowRightLeft, CheckCircle2, Clock, CircleSlash } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { KpiCard } from "@/components/kpi-card";
@@ -19,8 +20,10 @@ import {
 } from "@/components/report-error-state";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { PeriodChips } from "@/components/period-chips";
+import { GlossaryAccordion } from "@/components/glossary-accordion";
+import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useCompany, companyLabel } from "@/components/use-company";
-import { defaultRange } from "@/lib/date-presets";
+import { defaultRange, rangeToday, rangeLastNDays, rangeThisMonth } from "@/lib/date-presets";
 import { fmtDuration, fmtNumber, fmtPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AtendimentoResponse } from "@/schemas/atendimento";
@@ -118,10 +121,59 @@ function pickHero(data: AtendimentoResponse): HeroPick {
   return { kind: "volume", value: data.ticketsInRange.total };
 }
 
+const GLOSSARY_ENTRIES = [
+  {
+    term: "Ticket",
+    definition: "Cada atendimento aberto. Engloba todas as mensagens trocadas com o mesmo cliente numa mesma conversa.",
+  },
+  {
+    term: "Tempo de resposta (mediana)",
+    definition: "Tempo entre uma mensagem do cliente e a primeira resposta da operação. A mediana ignora picos extremos para representar o tempo típico.",
+  },
+  {
+    term: "p90",
+    definition: "90% dos tickets foram respondidos mais rápido que este valor. Captura a cauda lenta sem mostrar o pior caso isolado.",
+  },
+  {
+    term: "Backlog",
+    definition: "Tickets pendentes (sem primeira resposta) há mais de 24 horas. É o indicador mais direto de capacidade insuficiente.",
+  },
+  {
+    term: "Escalonamento",
+    definition: "Tickets que passaram por mais de uma fila no caminho até o fechamento. Alto escalonamento sugere triagem incompleta na entrada ou fluxos de IA muito ramificados.",
+  },
+  {
+    term: "Modo IA",
+    definition: "Indicador automático: quando mais de 95% dos tickets do período não têm operador humano atribuído, a operação é classificada como automatizada.",
+  },
+];
+
 export default function AtendimentoPage() {
   const { companyId } = useIframeParams();
   const queryClient = useQueryClient();
-  const [range, setRange] = React.useState(() => defaultRange());
+  const searchParams = useSearchParams();
+
+  // URL parameters sync
+  const urlFrom = searchParams.get("from");
+  const urlTo = searchParams.get("to");
+
+  const [range, setRange] = React.useState(() => {
+    if (urlFrom && urlTo) return { from: urlFrom, to: urlTo };
+    return defaultRange();
+  });
+
+  const [glossaryOpen, setGlossaryOpen] = React.useState(false);
+
+  const updateRange = React.useCallback((newRange: { from: string; to: string }) => {
+    setRange(newRange);
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      sp.set("from", newRange.from);
+      sp.set("to", newRange.to);
+      window.history.replaceState(null, "", `?${sp.toString()}`);
+    }
+  }, []);
+
   const { data: company } = useCompany(companyId);
   const label = companyLabel(company, companyId);
 
@@ -143,6 +195,17 @@ export default function AtendimentoPage() {
   const handleRefresh = React.useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["atendimento", companyId] });
   }, [queryClient, companyId]);
+
+  // Hook de atalhos de teclado
+  useKeyboardShortcuts({
+    r: handleRefresh,
+    R: handleRefresh,
+    "?": () => setGlossaryOpen((prev) => !prev),
+    "1": () => updateRange(rangeToday()),
+    "2": () => updateRange(rangeLastNDays(7)),
+    "3": () => updateRange(rangeLastNDays(30)),
+    "4": () => updateRange(rangeThisMonth()),
+  });
 
   if (isError && !data) {
     return (
@@ -231,7 +294,7 @@ export default function AtendimentoPage() {
         />
       </header>
 
-      <PeriodChips value={range} onChange={setRange} />
+      <PeriodChips value={range} onChange={updateRange} />
 
       {/* Banner explicativo modo IA */}
       {isIa && data.iaAttribution.totalTickets > 0 && (
@@ -433,58 +496,11 @@ export default function AtendimentoPage() {
         help="Tickets que continuam pendentes (sem primeira resposta) há mais de 24 horas. É o indicador mais direto de capacidade insuficiente."
       />
 
-      <details className="rounded-lg border border-border bg-muted/30 px-5 py-3 text-sm text-muted-foreground">
-        <summary className="cursor-pointer select-none font-medium text-foreground">
-          O que estes termos significam?
-        </summary>
-        <dl className="mt-3 grid gap-x-8 gap-y-3 md:grid-cols-2">
-          <div>
-            <dt className="font-medium text-foreground">Ticket</dt>
-            <dd>
-              Cada atendimento aberto. Engloba todas as mensagens trocadas com o
-              mesmo cliente numa mesma conversa.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Tempo de resposta (mediana)</dt>
-            <dd>
-              Tempo entre uma mensagem do cliente e a primeira resposta da
-              operação. A mediana ignora picos extremos para representar o tempo
-              típico.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">p90</dt>
-            <dd>
-              90% dos tickets foram respondidos mais rápido que este valor.
-              Captura a cauda lenta sem mostrar o pior caso isolado.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Backlog</dt>
-            <dd>
-              Tickets pendentes (sem primeira resposta) há mais de 24 horas. É o
-              indicador mais direto de capacidade insuficiente.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Escalonamento</dt>
-            <dd>
-              Tickets que passaram por mais de uma fila no caminho até o
-              fechamento. Alto escalonamento sugere triagem incompleta na
-              entrada ou fluxos de IA muito ramificados.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Modo IA</dt>
-            <dd>
-              Indicador automático: quando mais de 95% dos tickets do período não
-              têm operador humano atribuído, a operação é classificada como
-              automatizada.
-            </dd>
-          </div>
-        </dl>
-      </details>
+      <GlossaryAccordion
+        entries={GLOSSARY_ENTRIES}
+        isOpen={glossaryOpen}
+        onToggle={setGlossaryOpen}
+      />
     </div>
   );
 }

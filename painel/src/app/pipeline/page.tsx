@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { AlertTriangle, Info } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { KpiCard } from "@/components/kpi-card";
@@ -9,8 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { Table, THead, TBody, Th, Tr, Td } from "@/components/ui/table";
 import { Pagination } from "@/components/pagination";
 import { Select } from "@/components/ui/select";
+import { TableSkeleton } from "@/components/ui/table-skeleton";
 import { useIframeParams } from "@/components/iframe-context";
 import { HorizontalBars } from "@/components/charts/horizontal-bar";
+import { GlossaryAccordion } from "@/components/glossary-accordion";
+import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import {
   FreshnessIndicator,
   useFreshnessClock,
@@ -23,7 +27,7 @@ import {
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { PeriodChips } from "@/components/period-chips";
 import { useCompany, companyLabel } from "@/components/use-company";
-import { rangeLastNDays } from "@/lib/date-presets";
+import { rangeLastNDays, rangeToday, rangeThisMonth } from "@/lib/date-presets";
 import { fmtCurrencyBRL, fmtDateTime, fmtNumber } from "@/lib/format";
 import type { PipelineResponse } from "@/schemas/pipeline";
 
@@ -50,13 +54,61 @@ function pickHero(data: PipelineResponse): HeroPick {
   return { kind: "volume", total: data.total, valor: data.valorTotal };
 }
 
+const GLOSSARY_ENTRIES = [
+  {
+    term: "Oportunidade",
+    definition: "Cadastro de uma negociação em andamento, vinculado a um contato e a um ticket. Permite acompanhar o funil comercial além do simples fluxo de mensagens.",
+  },
+  {
+    term: "Etapa do funil",
+    definition: "Estágio em que a oportunidade está. Campo de texto livre preenchido pela equipe (ex: contato inicial, proposta, fechamento).",
+  },
+  {
+    term: "Lane cadastrada",
+    definition: "Estágio configurado oficialmente em PipelineLanes. Idealmente casaria com os valores em etapadofunil, mas como o campo é livre, divergências aparecem na seção de inconsistências.",
+  },
+  {
+    term: "Valor total",
+    definition: "Soma dos valores numéricos parseados a partir do campo livre 'valor' das oportunidades. Entradas não-numéricas são contadas no indicador 'valores inválidos' mas não somam.",
+  },
+  {
+    term: "Fonte",
+    definition: "Canal de origem da oportunidade (Instagram, indicação, ads). Quando ausente, a oportunidade fica fora de análises de atribuição de receita por canal.",
+  },
+  {
+    term: "Pipeline subutilizado",
+    definition: "Sinalização automática: quando há menos de 5 oportunidades cadastradas, a equipe provavelmente não está usando o módulo, e os indicadores devem ser interpretados com ressalva.",
+  },
+];
+
 export default function PipelinePage() {
   const { companyId } = useIframeParams();
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
-  // Default 90d: oportunidades costumam ter ciclo mais longo que tickets.
-  const [range, setRange] = React.useState(() => rangeLastNDays(90));
+  const [glossaryOpen, setGlossaryOpen] = React.useState(false);
+
+  // URL parameters sync
+  const urlFrom = searchParams.get("from");
+  const urlTo = searchParams.get("to");
+
+  // Default 90d: oportunidades comercial costumam ter ciclo mais longo.
+  const [range, setRange] = React.useState(() => {
+    if (urlFrom && urlTo) return { from: urlFrom, to: urlTo };
+    return rangeLastNDays(90);
+  });
+
+  const updateRange = React.useCallback((newRange: { from: string; to: string }) => {
+    setRange(newRange);
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      sp.set("from", newRange.from);
+      sp.set("to", newRange.to);
+      window.history.replaceState(null, "", `?${sp.toString()}`);
+    }
+  }, []);
+
   const { data: company } = useCompany(companyId);
   const label = companyLabel(company, companyId);
 
@@ -78,6 +130,17 @@ export default function PipelinePage() {
   const handleRefresh = React.useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["pipeline", companyId] });
   }, [queryClient, companyId]);
+
+  // Hook de atalhos de teclado
+  useKeyboardShortcuts({
+    r: handleRefresh,
+    R: handleRefresh,
+    "?": () => setGlossaryOpen((prev) => !prev),
+    "1": () => updateRange(rangeToday()),
+    "2": () => updateRange(rangeLastNDays(7)),
+    "3": () => updateRange(rangeLastNDays(30)),
+    "4": () => updateRange(rangeLastNDays(90)),
+  });
 
   React.useEffect(() => {
     setPage(1);
@@ -103,9 +166,7 @@ export default function PipelinePage() {
         <Card>
           <CardContent className="h-32 animate-pulse bg-muted/40 motion-reduce:animate-none" />
         </Card>
-        <Card>
-          <CardContent className="h-80 animate-pulse bg-muted/40 motion-reduce:animate-none" />
-        </Card>
+        <TableSkeleton cols={7} rows={10} />
       </div>
     );
   }
@@ -150,7 +211,7 @@ export default function PipelinePage() {
 
       <PeriodChips
         value={range}
-        onChange={setRange}
+        onChange={updateRange}
         hint="filtra oportunidades por data de criação"
       />
 
@@ -244,13 +305,13 @@ export default function PipelinePage() {
           label="Fontes distintas"
           value={data.byFonte.filter((f) => f.name !== "(sem fonte)").length}
           hint={`${data.byFonte.find((f) => f.name === "(sem fonte)")?.count ?? 0} sem fonte`}
-          help="Origem da oportunidade (ex: Instagram, indicação, ads). Oportunidades sem fonte não entram em análises de atribuição de receita."
+          help="Origem da oportunidade (ex: Instagram, indicação, ads). Oportunidades sem fonte não entram em análises de atribuição de receita por canal."
         />
         <KpiCard
           label="Total de oportunidades"
           value={data.total}
           tone={data.total === 0 ? "warning" : "default"}
-          help="Soma absoluta de oportunidades no banco, independente de estágio ou fonte."
+          help="Soma absoluto de oportunidades no banco, independente de estágio ou fonte."
         />
       </div>
 
@@ -435,60 +496,11 @@ export default function PipelinePage() {
         </CardContent>
       </Card>
 
-      <details className="rounded-lg border border-border bg-muted/30 px-5 py-3 text-sm text-muted-foreground">
-        <summary className="cursor-pointer select-none font-medium text-foreground">
-          O que estes termos significam?
-        </summary>
-        <dl className="mt-3 grid gap-x-8 gap-y-3 md:grid-cols-2">
-          <div>
-            <dt className="font-medium text-foreground">Oportunidade</dt>
-            <dd>
-              Cadastro de uma negociação em andamento, vinculado a um contato e a
-              um ticket. Permite acompanhar o funil comercial além do simples
-              fluxo de mensagens.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Etapa do funil</dt>
-            <dd>
-              Estágio em que a oportunidade está. Campo de texto livre preenchido
-              pela equipe (ex: contato inicial, proposta, fechamento).
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Lane cadastrada</dt>
-            <dd>
-              Estágio configurado oficialmente em PipelineLanes. Idealmente
-              casaria com os valores em etapadofunil, mas como o campo é livre,
-              divergências aparecem na seção de inconsistências.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Valor total</dt>
-            <dd>
-              Soma dos valores numéricos parseados a partir do campo livre 'valor'
-              das oportunidades. Entradas não-numéricas são contadas no
-              indicador 'valores inválidos' mas não somam.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Fonte</dt>
-            <dd>
-              Canal de origem da oportunidade (Instagram, indicação, ads). Quando
-              ausente, a oportunidade fica fora de análises de atribuição de
-              receita por canal.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Pipeline subutilizado</dt>
-            <dd>
-              Sinalização automática: quando há menos de 5 oportunidades
-              cadastradas, a equipe provavelmente não está usando o módulo, e os
-              indicadores devem ser interpretados com ressalva.
-            </dd>
-          </div>
-        </dl>
-      </details>
+      <GlossaryAccordion
+        entries={GLOSSARY_ENTRIES}
+        isOpen={glossaryOpen}
+        onToggle={setGlossaryOpen}
+      />
     </div>
   );
 }

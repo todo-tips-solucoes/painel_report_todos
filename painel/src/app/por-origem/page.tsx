@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { useIframeParams } from "@/components/iframe-context";
 import { PorOrigemFilters, type PorOrigemFilters as Filters } from "@/components/por-origem/filters";
 import { SummaryCards } from "@/components/por-origem/summary-cards";
@@ -17,8 +18,10 @@ import {
 } from "@/components/report-error-state";
 import { Button } from "@/components/ui/button";
 import { DatabaseZap } from "lucide-react";
+import { GlossaryAccordion } from "@/components/glossary-accordion";
+import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useCompany, companyLabel } from "@/components/use-company";
-import { defaultRange } from "@/lib/date-presets";
+import { defaultRange, rangeToday, rangeLastNDays, rangeThisMonth } from "@/lib/date-presets";
 import type { PorOrigemResponse } from "@/schemas/por-origem";
 
 function buildQs(params: Record<string, string | number | undefined>): string {
@@ -30,13 +33,52 @@ function buildQs(params: Record<string, string | number | undefined>): string {
   return sp.toString();
 }
 
+const GLOSSARY_ENTRIES = [
+  {
+    term: "Contato",
+    definition: "Pessoa cadastrada no CRM via mensagem recebida (WhatsApp ou outro canal). Cada número/perfil único conta como um contato.",
+  },
+  {
+    term: "Tag CRM",
+    definition: "Tag aplicada ao contato no CRM (tagType=CRM), geralmente identificando origem da campanha (Instagram, indicação, ads) ou estado da jornada. Tags de outros tipos são ignoradas no relatório.",
+  },
+  {
+    term: "Sem classificação",
+    definition: "Contato sem nenhuma tag CRM. Fica invisível para análises por origem, então classificar é uma ação direta para o time operacional.",
+  },
+  {
+    term: "Exportar",
+    definition: "CSV (';' como separador, BOM para Excel pt-BR) ou XLSX. Mantém o período atual e ignora paginação: exporta o recorte inteiro.",
+  },
+];
+
 export default function PorOrigemPage() {
   const { companyId } = useIframeParams();
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
+
+  // URL parameters sync
+  const urlFrom = searchParams.get("from");
+  const urlTo = searchParams.get("to");
+
   const [filters, setFilters] = React.useState<Filters>(() => {
+    if (urlFrom && urlTo) return { from: urlFrom, to: urlTo };
     const { from, to } = defaultRange();
     return { from, to };
   });
+
+  const [glossaryOpen, setGlossaryOpen] = React.useState(false);
+
+  const updateFilters = React.useCallback((next: Filters) => {
+    setFilters(next);
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      sp.set("from", next.from);
+      sp.set("to", next.to);
+      window.history.replaceState(null, "", `?${sp.toString()}`);
+    }
+  }, []);
+
   const { data: company } = useCompany(companyId);
   const label = companyLabel(company, companyId);
   const [page, setPage] = React.useState(1);
@@ -75,6 +117,17 @@ export default function PorOrigemPage() {
   const handleRefresh = React.useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["por-origem"] });
   }, [queryClient]);
+
+  // Hook de atalhos de teclado
+  useKeyboardShortcuts({
+    r: handleRefresh,
+    R: handleRefresh,
+    "?": () => setGlossaryOpen((prev) => !prev),
+    "1": () => updateFilters(rangeToday()),
+    "2": () => updateFilters(rangeLastNDays(7)),
+    "3": () => updateFilters(rangeLastNDays(30)),
+    "4": () => updateFilters(rangeThisMonth()),
+  });
 
   const [isClearingCache, setIsClearingCache] = React.useState(false);
   const handleClearCache = React.useCallback(async () => {
@@ -150,7 +203,7 @@ export default function PorOrigemPage() {
 
       <PorOrigemFilters
         value={filters}
-        onChange={setFilters}
+        onChange={updateFilters}
         onExportXlsx={() => exportTo("xlsx")}
         onExportCsv={() => exportTo("csv")}
         isLoading={isLoading || isFetching}
@@ -167,48 +220,11 @@ export default function PorOrigemPage() {
         onPageChange={setPage}
       />
 
-      <Glossary />
+      <GlossaryAccordion
+        entries={GLOSSARY_ENTRIES}
+        isOpen={glossaryOpen}
+        onToggle={setGlossaryOpen}
+      />
     </div>
-  );
-}
-
-function Glossary() {
-  return (
-    <details className="rounded-lg border border-border bg-muted/30 px-5 py-3 text-sm text-muted-foreground">
-      <summary className="cursor-pointer select-none font-medium text-foreground">
-        O que estes termos significam?
-      </summary>
-      <dl className="mt-3 grid gap-x-8 gap-y-3 md:grid-cols-2">
-        <div>
-          <dt className="font-medium text-foreground">Contato</dt>
-          <dd>
-            Pessoa cadastrada no CRM via mensagem recebida (WhatsApp ou outro canal).
-            Cada número/perfil único conta como um contato.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium text-foreground">Tag CRM</dt>
-          <dd>
-            Tag aplicada ao contato no CRM (tagType=CRM), geralmente identificando
-            origem da campanha (Instagram, indicação, ads) ou estado da jornada.
-            Tags de outros tipos são ignoradas no relatório.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium text-foreground">Sem classificação</dt>
-          <dd>
-            Contato sem nenhuma tag CRM. Fica invisível para análises por origem,
-            então classificar é uma ação direta para o time operacional.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium text-foreground">Exportar</dt>
-          <dd>
-            CSV (`;` como separador, BOM para Excel pt-BR) ou XLSX. Mantém o
-            período atual e ignora paginação: exporta o recorte inteiro.
-          </dd>
-        </div>
-      </dl>
-    </details>
   );
 }

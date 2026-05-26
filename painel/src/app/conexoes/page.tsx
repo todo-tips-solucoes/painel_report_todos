@@ -9,7 +9,10 @@ import { Badge } from "@/components/ui/badge";
 import { Table, THead, TBody, Th, Tr, Td } from "@/components/ui/table";
 import { Pagination } from "@/components/pagination";
 import { Select } from "@/components/ui/select";
+import { TableSkeleton } from "@/components/ui/table-skeleton";
 import { useIframeParams } from "@/components/iframe-context";
+import { GlossaryAccordion } from "@/components/glossary-accordion";
+import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import {
   FreshnessIndicator,
   useFreshnessClock,
@@ -85,11 +88,39 @@ function pickHero(data: ConexoesResponse): HeroPick {
   };
 }
 
+const GLOSSARY_ENTRIES = [
+  {
+    term: "Conexão relevante",
+    definition: "Conexão cadastrada que não foi removida e que reporta status. As cadastradas mas removidas continuam visíveis na tabela com opacidade reduzida, mas não contam para os indicadores agregados.",
+  },
+  {
+    term: "Status: conectado / aguardando QR / desconectado",
+    definition: "Conectado significa pronta para enviar e receber. Aguardando QR significa que o provedor pediu nova autenticação. Desconectado significa que o canal caiu e ainda não foi recuperado.",
+  },
+  {
+    term: "Volume 24h / 7d / 30d",
+    definition: "Total de mensagens (enviadas + recebidas) processadas pelo canal nas janelas indicadas. Útil para comparar carga relativa entre conexões.",
+  },
+  {
+    term: "TMA mediana",
+    definition: "Tempo médio de resposta (mediana) calculado especificamente para este canal. Compara a saúde de cada canal isoladamente, não a da operação como um todo.",
+  },
+  {
+    term: "Mensagens perdidas",
+    definition: "Mensagens que a operação tentou enviar mas o provedor não conseguiu entregar. Causas comuns: número errado, aplicativo desinstalado, bloqueio do destinatário.",
+  },
+  {
+    term: "Conexão padrão (estrela)",
+    definition: "Conexão marcada como padrão recebe os atendimentos novos automaticamente quando o cliente não escolhe outro canal.",
+  },
+];
+
 export default function ConexoesPage() {
   const { companyId } = useIframeParams();
   const queryClient = useQueryClient();
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
+  const [glossaryOpen, setGlossaryOpen] = React.useState(false);
   const { data: company } = useCompany(companyId);
   const label = companyLabel(company, companyId);
 
@@ -110,6 +141,13 @@ export default function ConexoesPage() {
   const handleRefresh = React.useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["conexoes", companyId] });
   }, [queryClient, companyId]);
+
+  // Hook de atalhos de teclado
+  useKeyboardShortcuts({
+    r: handleRefresh,
+    R: handleRefresh,
+    "?": () => setGlossaryOpen((prev) => !prev),
+  });
 
   React.useEffect(() => {
     setPage(1);
@@ -135,9 +173,7 @@ export default function ConexoesPage() {
         <Card>
           <CardContent className="h-32 animate-pulse bg-muted/40 motion-reduce:animate-none" />
         </Card>
-        <Card>
-          <CardContent className="h-80 animate-pulse bg-muted/40 motion-reduce:animate-none" />
-        </Card>
+        <TableSkeleton cols={9} rows={10} />
       </div>
     );
   }
@@ -224,7 +260,7 @@ export default function ConexoesPage() {
               label="Canal com mais perdas"
               value={fmtNumber(hero.row.messagesLost30d)}
               tone="warning"
-              caption={`${hero.row.name ?? "Canal sem nome"} acumulou ${fmtNumber(hero.row.messagesLost30d)} mensagens não entregues em 30 dias.`}
+              caption={`${hero.row.name ?? "Canal sem nome"} acumulou ${fmtNumber(hero.row.messagesLost30d)} mensagens não entregues in 30 dias.`}
               hint="Verificar saúde do provedor desta instância antes que afete a operação."
               help="Mensagens enviadas que o provedor não conseguiu entregar. Causas comuns: número errado, app desinstalado, bloqueio do destinatário."
             />
@@ -379,59 +415,11 @@ export default function ConexoesPage() {
         </CardContent>
       </Card>
 
-      <details className="rounded-lg border border-border bg-muted/30 px-5 py-3 text-sm text-muted-foreground">
-        <summary className="cursor-pointer select-none font-medium text-foreground">
-          O que estes termos significam?
-        </summary>
-        <dl className="mt-3 grid gap-x-8 gap-y-3 md:grid-cols-2">
-          <div>
-            <dt className="font-medium text-foreground">Conexão relevante</dt>
-            <dd>
-              Conexão cadastrada que não foi removida e que reporta status. As
-              cadastradas mas removidas continuam visíveis na tabela com opacidade
-              reduzida, mas não contam para os indicadores agregados.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Status: conectado / aguardando QR / desconectado</dt>
-            <dd>
-              Conectado significa pronta para enviar e receber. Aguardando QR
-              significa que o provedor pediu nova autenticação. Desconectado
-              significa que o canal caiu e ainda não foi recuperado.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Volume 24h / 7d / 30d</dt>
-            <dd>
-              Total de mensagens (enviadas + recebidas) processadas pelo canal nas
-              janelas indicadas. Útil para comparar carga relativa entre conexões.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">TMA mediana</dt>
-            <dd>
-              Tempo médio de resposta (mediana) calculado especificamente para
-              este canal. Compara a saúde de cada canal isoladamente, não a da
-              operação como um todo.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Mensagens perdidas</dt>
-            <dd>
-              Mensagens que a operação tentou enviar mas o provedor não conseguiu
-              entregar. Causas comuns: número errado, aplicativo desinstalado,
-              bloqueio do destinatário.
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-foreground">Conexão padrão (estrela)</dt>
-            <dd>
-              Conexão marcada como padrão recebe os atendimentos novos
-              automaticamente quando o cliente não escolhe outro canal.
-            </dd>
-          </div>
-        </dl>
-      </details>
+      <GlossaryAccordion
+        entries={GLOSSARY_ENTRIES}
+        isOpen={glossaryOpen}
+        onToggle={setGlossaryOpen}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { KpiCard } from "@/components/kpi-card";
 import { Badge } from "@/components/ui/badge";
@@ -18,8 +19,10 @@ import {
   parseFetchError,
 } from "@/components/report-error-state";
 import { PeriodChips } from "@/components/period-chips";
+import { GlossaryAccordion } from "@/components/glossary-accordion";
+import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useCompany, companyLabel } from "@/components/use-company";
-import { rangeLastNDays } from "@/lib/date-presets";
+import { rangeLastNDays, rangeToday, rangeThisWeek, rangeThisMonth } from "@/lib/date-presets";
 import { fmtDuration, fmtPercent, fmtNumber } from "@/lib/format";
 import type { HomeResponse } from "@/schemas/home";
 
@@ -75,71 +78,62 @@ function LoadingSkeleton() {
   );
 }
 
-function Glossary() {
-  return (
-    <details className="rounded-lg border border-border bg-muted/30 px-5 py-3 text-sm text-muted-foreground">
-      <summary className="cursor-pointer select-none font-medium text-foreground">
-        O que estes termos significam?
-      </summary>
-      <dl className="mt-3 grid gap-x-8 gap-y-3 md:grid-cols-2">
-        <div>
-          <dt className="font-medium text-foreground">Ticket</dt>
-          <dd>
-            Um atendimento aberto. Engloba todas as mensagens trocadas com o mesmo cliente
-            numa mesma conversa.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium text-foreground">Tempo de resposta (mediana)</dt>
-          <dd>
-            Tempo entre uma mensagem do cliente e a primeira resposta da operação. A
-            mediana ignora picos extremos para representar o tempo típico.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium text-foreground">p90</dt>
-          <dd>
-            90% dos atendimentos foram respondidos mais rápido que este valor. Captura a
-            cauda lenta sem mostrar o pior caso isolado.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium text-foreground">Entrega de mensagens</dt>
-          <dd>
-            Percentual de mensagens que o provedor confirma como entregues. A leitura
-            confirmada (subconjunto) indica quantas foram efetivamente abertas pelo
-            destinatário.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium text-foreground">Mensagens perdidas</dt>
-          <dd>
-            Mensagens que a operação tentou enviar mas o provedor não conseguiu entregar.
-            Causas típicas: número errado, aplicativo desinstalado, bloqueio do
-            destinatário.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium text-foreground">Conexão padrão</dt>
-          <dd>
-            Conexão marcada como padrão recebe atendimentos novos automaticamente quando
-            o cliente não escolhe outro canal.
-          </dd>
-        </div>
-      </dl>
-    </details>
-  );
-}
+const GLOSSARY_ENTRIES = [
+  {
+    term: "Ticket",
+    definition: "Um atendimento aberto. Engloba todas as mensagens trocadas com o mesmo cliente numa mesma conversa.",
+  },
+  {
+    term: "Tempo de resposta (mediana)",
+    definition: "Tempo entre uma mensagem do cliente e a primeira resposta da operação. A mediana ignora picos extremos para representar o tempo típico.",
+  },
+  {
+    term: "p90",
+    definition: "90% dos atendimentos foram respondidos mais rápido que este valor. Captura a cauda lenta sem mostrar o pior caso isolado.",
+  },
+  {
+    term: "Entrega de mensagens",
+    definition: "Percentual de mensagens que o provedor confirma como entregues. A leitura confirmada (subconjunto) indica quantas foram efetivamente abertas pelo destinatário.",
+  },
+  {
+    term: "Mensagens perdidas",
+    definition: "Mensagens que a operação tentou enviar mas o provedor não conseguiu entregar. Causas típicas: número errado, aplicativo desinstalado, bloqueio do destinatário.",
+  },
+  {
+    term: "Conexão padrão",
+    definition: "Conexão marcada como padrão recebe atendimentos novos automaticamente quando o cliente não escolhe outro canal.",
+  },
+];
 
 export default function HomePage() {
   const { companyId } = useIframeParams();
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
   const { data: company } = useCompany(companyId);
   const label = companyLabel(company, companyId);
-  // Default 30d para os gráficos. Os KPIs do topo (Tickets hoje/7d/30d, TMA,
-  // delivery, conexões, mensagens perdidas) ignoram o filtro — são leituras
-  // de estado fixas que o usuário aprende a comparar entre si.
-  const [range, setRange] = React.useState(() => rangeLastNDays(30));
+  
+  // URL parameters sync
+  const urlFrom = searchParams.get("from");
+  const urlTo = searchParams.get("to");
+
+  // Default 30d para os gráficos.
+  const [range, setRange] = React.useState(() => {
+    if (urlFrom && urlTo) return { from: urlFrom, to: urlTo };
+    return rangeLastNDays(30);
+  });
+
+  const [glossaryOpen, setGlossaryOpen] = React.useState(false);
+
+  // Sync state back to URL
+  const updateRange = React.useCallback((newRange: { from: string; to: string }) => {
+    setRange(newRange);
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      sp.set("from", newRange.from);
+      sp.set("to", newRange.to);
+      window.history.replaceState(null, "", `?${sp.toString()}`);
+    }
+  }, []);
 
   const qs = `companyId=${companyId}&from=${range.from}&to=${range.to}`;
   const query = useQuery<HomeResponse>({
@@ -156,6 +150,17 @@ export default function HomePage() {
   const handleRefresh = React.useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["home", companyId] });
   }, [queryClient, companyId]);
+
+  // Hook de atalhos de teclado
+  useKeyboardShortcuts({
+    r: handleRefresh,
+    R: handleRefresh,
+    "?": () => setGlossaryOpen((prev) => !prev),
+    "1": () => updateRange(rangeToday()),
+    "2": () => updateRange(rangeLastNDays(7)),
+    "3": () => updateRange(rangeLastNDays(30)),
+    "4": () => updateRange(rangeThisMonth()),
+  });
 
   const checkStale = useFreshnessClock();
   const isStale = checkStale(dataUpdatedAt);
@@ -210,7 +215,7 @@ export default function HomePage() {
 
       <PeriodChips
         value={range}
-        onChange={setRange}
+        onChange={updateRange}
         hint="afeta apenas os gráficos abaixo"
       />
 
@@ -375,7 +380,11 @@ export default function HomePage() {
         </CardContent>
       </Card>
 
-      <Glossary />
+      <GlossaryAccordion
+        entries={GLOSSARY_ENTRIES}
+        isOpen={glossaryOpen}
+        onToggle={setGlossaryOpen}
+      />
     </div>
   );
 }
